@@ -72,6 +72,48 @@ export type Point = { date: string; value: number };
 export type Series = { points: Point[]; source: string; fetched: number };
 export type Prices = Partial<Record<string, Series>>;
 
+export const benchmarks = [
+  { id: "BTC/USD", name: "BTC", color: "#e69125" },
+  { id: "GC=F", name: "黄金", color: "#119782" },
+  { id: "^IXIC", name: "纳斯达克", color: "#5878da" },
+  { id: "^GSPC", name: "标普500", color: "#b163a2" },
+  { id: "ETH/USD", name: "ETH", color: "#7c68cc" },
+  { id: "SOL/USD", name: "SOL", color: "#489cc1" },
+];
+
+// Compare only dates present in every selected series. Never use the last
+// weekday's close as an invented weekend observation for stocks or gold.
+export function compareReturns(
+  prices: Prices,
+  ids: string[],
+  days: number,
+  now = Date.now(),
+) {
+  const maps = ids.map(
+    (id) => new Map(prices[id]?.points.map((p) => [p.date, p.value])),
+  );
+  if (!maps.length) return;
+  const today = new Date(now).toISOString().slice(0, 10);
+  const common = Array.from(maps[0].keys()).filter(
+    (date) => date < today && maps.every((m) => m.has(date)),
+  );
+  const end = common.at(-1);
+  if (!end) return;
+  const target = Date.parse(end) - days * 86400000;
+  const start = common.filter((date) => Date.parse(date) <= target).at(-1);
+  if (
+    !start ||
+    target - Date.parse(start) > 7 * 86400000 ||
+    maps.some((m) => !m.get(start))
+  )
+    return;
+  const dates = common.slice(common.indexOf(start));
+  const lines = maps.map((m) =>
+    dates.map((date) => (m.get(date)! / m.get(start)! - 1) * 100),
+  );
+  return { dates, lines };
+}
+
 export function readSeries(raw: unknown, id: string): Series {
   const data = raw as {
     symbol: string;
@@ -99,7 +141,7 @@ export function readSeries(raw: unknown, id: string): Series {
   if (observed.size < 2) throw Error("No comparable observations");
   const points = Array.from(observed, ([date, value]) => ({ date, value }))
     .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(-90);
+    .slice(-396);
   return { points, source: data.source, fetched: Date.now() };
 }
 

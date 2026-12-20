@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { initialBrief } from "./brief";
 import {
+  benchmarks,
   featured,
   instruments,
   type Prices,
@@ -34,7 +35,7 @@ function load(id: string) {
   url.search = new URLSearchParams({
     symbol: id,
     interval: "1d",
-    lookbackDays: "145",
+    lookbackDays: benchmarks.some((b) => b.id === id) ? "395" : "145",
   }).toString();
   const request = fetch(url, {
     referrerPolicy: "no-referrer",
@@ -51,16 +52,22 @@ function load(id: string) {
   return request;
 }
 
-export function useMarkets() {
+export function useMarkets(crypto = false) {
   const [prices, setPrices] = useState<Prices>({});
   const [failed, setFailed] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [tick, reload] = useState(0);
   useEffect(() => {
     let active = true;
-    const queue = Array.from(new Set([...featured, ...instruments]));
+    const queue = Array.from(
+      new Set(
+        [...(crypto ? benchmarks : []), ...featured, ...instruments].map(
+          (i) => i.id,
+        ),
+      ),
+    );
     const cached: Prices = {};
-    for (const { id } of queue) {
+    for (const id of queue) {
       const value = stored<Series | null>(id, null);
       if (
         value &&
@@ -78,8 +85,12 @@ export function useMarkets() {
     // Six concurrent reads; a refresh within the freshness window only retries missing symbols.
     const next = async () => {
       while (active && queue.length) {
-        const { id } = queue.shift()!;
-        if (Date.now() - (cached[id]?.fetched || 0) < 30 * 60000) continue;
+        const id = queue.shift()!;
+        const oldHistory =
+          benchmarks.some((b) => b.id === id) &&
+          cached[id]?.points.length === 90;
+        if (!oldHistory && Date.now() - (cached[id]?.fetched || 0) < 30 * 60000)
+          continue;
         try {
           const series = await load(id);
           if (active) setPrices((old) => ({ ...old, [id]: series }));
@@ -133,4 +144,38 @@ export function useBrief() {
     };
   }, []);
   return { brief, offline };
+}
+
+// The two panels refresh independently: a news or ETF outage must not
+// suppress quotes. Keep the last successful response visibly marked.
+export function useFeed<T>(path: string, minutes: number, enabled = true) {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const res = await fetch(path, { signal: controller.signal });
+        if (!res.ok) throw Error("Feed unavailable");
+        const value = await res.json();
+        if (!controller.signal.aborted) {
+          setData(value);
+          setError(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      }
+    }
+    refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, minutes * 60000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [path, minutes, enabled, tick]);
+  return { data, error, retry: () => setTick((n) => n + 1) };
 }
