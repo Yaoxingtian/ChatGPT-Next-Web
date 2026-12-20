@@ -3364,6 +3364,11 @@ find-up@^5.0.0:
     locate-path "^6.0.0"
     path-exists "^4.0.0"
 
+flag-icons@^7.9.0:
+  version "7.9.0"
+  resolved "https://registry.npmjs.org/flag-icons/-/flag-icons-7.9.0.tgz#adacc1c6bb170c230ef927e2fbd14db5a8b4e8b9"
+  integrity sha512-xI+DWCqwN7gDPcy9at1KzCOge0u3hIXKLEGmS81HYX62Vt5UCnIcp79OEWR+Y82ph8qdxags+llZfJPoEOuwRg==
+
 flairup@0.0.38:
   version "0.0.38"
   resolved "https://registry.yarnpkg.com/flairup/-/flairup-0.0.38.tgz#62216990a8317a1b07d1d816033624c5b2130f31"
