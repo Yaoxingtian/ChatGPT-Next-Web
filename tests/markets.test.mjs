@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { coinPrice, coins, rankedCoins } from "../app/markets/crypto.ts";
 import {
   chinaDate,
+  compareReturns,
   movement,
   price,
   quote,
@@ -49,5 +51,65 @@ test("Beijing display dates advance independently of browser time zone", () => {
   assert.equal(
     chinaDate("2025-12-31T16:00:00Z").slice(0, 16),
     "2026-01-01T00:00",
+  );
+});
+
+test("crypto rankings omit unknown values and keep gainers and losers separate", () => {
+  assert.equal(new Set(coins.map((c) => c.id)).size, 18);
+  const quotes = {
+    bitcoin: { change: -3, volume: 7 },
+    ethereum: { change: 5, volume: null },
+    solana: { change: -8, volume: 10 },
+    sui: { change: null, volume: 6 },
+  };
+  const codes = (mode) => rankedCoins(quotes, mode).map((c) => c.code);
+  assert.deepEqual(codes("涨幅榜"), ["ETH"]);
+  assert.deepEqual(codes("跌幅榜"), ["SOL", "BTC"]);
+  assert.deepEqual(codes("成交额"), ["SOL", "BTC", "SUI"]);
+  assert.equal(coinPrice(0.00000324), "$0.00000324");
+  assert.equal(coinPrice(0.999871), "$0.999871");
+});
+
+test("compare on common dates only, excluding weekends absent from equities and today's incomplete bar", () => {
+  const series = (rows) => ({
+    points: rows.map(([day, value]) => ({ date: `2026-01-${day}`, value })),
+  });
+  const prices = {
+    btc: series([
+      ["02", 50],
+      ["03", 45],
+      ["05", 60],
+      ["09", 75],
+      ["10", 80],
+    ]),
+    stocks: series([
+      ["02", 100],
+      ["05", 85],
+      ["09", 75],
+      ["10", 110],
+    ]),
+  };
+  const now = Date.parse("2026-01-10T12:00Z");
+  const chart = compareReturns(prices, ["btc", "stocks"], 7, now);
+  assert.deepEqual(chart.dates, ["2026-01-02", "2026-01-05", "2026-01-09"]);
+  assert.deepEqual(
+    chart.lines.map((line) => line.at(-1)),
+    [50, -25],
+  );
+  assert.equal(compareReturns(prices, ["btc", "stocks"], 365, now), undefined);
+  assert.equal(compareReturns(prices, ["btc", "missing"], 7, now), undefined);
+  assert.equal(
+    compareReturns(
+      {
+        btc: series([
+          ["02", 0],
+          ["09", 7],
+        ]),
+      },
+      ["btc"],
+      7,
+      now,
+    ),
+    undefined,
   );
 });
