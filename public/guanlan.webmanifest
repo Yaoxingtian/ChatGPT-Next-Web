@@ -1,0 +1,12 @@
+{
+  "name": "观澜 · 全球市场与投资晨报",
+  "short_name": "观澜",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/guanlan.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "start_url": "/",
+  "theme_color": "#08766e",
+  "background_color": "#f5f8f7",
+  "display": "standalone"
+}
