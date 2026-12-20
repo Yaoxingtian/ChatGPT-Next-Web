@@ -28,9 +28,14 @@ import {
 } from "./markets";
 import { Favorite, Highlights, MarketTable, PriceDetail } from "./quotes";
 import { Calendar, News, Research, MacroPanel } from "./reading";
-import { save, stored, useMarkets, useBrief } from "./use-markets";
+import { save, stored, useMarkets, useBrief, useFeed } from "./use-markets";
+import { coins, type Coin, type CryptoMarket } from "./crypto";
+import type { CryptoPulse } from "./pulse";
+import { BitcoinCard, CoinBoard, CoinDetail, Percent } from "./crypto-quotes";
+import { CryptoPage } from "./crypto-panels";
 import "@fontsource-variable/inter";
 import "./dashboard.scss";
+import "./crypto.scss";
 
 const pages = [
   "市场总览",
@@ -39,6 +44,7 @@ const pages = [
   "机构观点",
   "财经日历",
   "我的自选",
+  "加密市场",
 ];
 const paths = [
   "overview",
@@ -47,9 +53,10 @@ const paths = [
   "research",
   "calendar",
   "watchlist",
+  "crypto",
 ];
 type Reading = Story | Outlook;
-type Overlay = "search" | "settings" | "digest" | Reading | Instrument;
+type Overlay = "search" | "settings" | "digest" | Reading | Instrument | Coin;
 
 function Dialog({
   title,
@@ -117,21 +124,21 @@ function SearchBox({
   open: (v: Overlay) => void;
 }) {
   const [query, set] = useState("");
-  const results = [...instruments, ...stories].filter((i) => {
+  const results = [...instruments, ...coins, ...stories].filter((i) => {
     const terms =
       "id" in i
         ? [i.code, i.name, i.group, i.id]
         : [i.title, i.tag, "source" in i ? i.source : i.institution];
     return terms.join(" ").toLowerCase().includes(query.trim().toLowerCase());
   });
-  const shown = query.trim() ? results : featured;
+  const shown = query.trim() ? results : [...featured, coins[0], coins[1]];
   return (
     <>
       <div className="gl-input">
         <Search size={18} />
         <input
           type="search"
-          placeholder="搜索指数、美股代码、资讯或机构"
+          placeholder="搜索指数、股票、币种、资讯或机构"
           aria-label="搜索关键词"
           value={query}
           onChange={(e) => set(e.target.value)}
@@ -187,7 +194,11 @@ export default function Dashboard() {
   // Do not show the bundled headlines as today's news while the first
   // request is still pending. Only use them on a confirmed outage.
   const news = frozen ?? (updatedAt || offline ? brief.news : []);
-  const { prices, failed, loading, retry } = useMarkets();
+  const crypto = page === 6;
+  const history = useMarkets(crypto);
+  const { prices, failed, loading, retry } = history;
+  const market = useFeed<CryptoMarket>("/api/crypto", 2);
+  const pulse = useFeed<CryptoPulse>("/api/crypto-pulse", 2, crypto);
   const { favorites, saved } = prefs;
   const date = chinaDate(now);
   function change(next: Partial<typeof prefs>) {
@@ -195,7 +206,7 @@ export default function Dashboard() {
     setPrefs(updated);
     save("prefs", updated);
   }
-  function toggle(item: Instrument) {
+  function toggle(item: Instrument | Coin) {
     change({
       favorites: favorites.includes(item.id)
         ? favorites.filter((id) => id !== item.id)
@@ -248,6 +259,21 @@ export default function Dashboard() {
     watch = page === 5;
   const close = () => show(null);
   const common = { prices, failed, open: show };
+  const board = {
+    data: market.data,
+    error: market.error,
+    open: show,
+    favorites,
+    toggle,
+  };
+  const savedCoin = coins.some((i) => favorites.includes(i.id));
+  const savedMarket = instruments.some((i) => favorites.includes(i.id));
+  const cryptoMissing =
+    market.data && Object.keys(market.data.quotes).length < coins.length;
+  const refreshCrypto = () => {
+    market.retry();
+    pulse.retry();
+  };
   const status = prices[featured[0].id];
   const day = now
     ? `${date.slice(0, 4)}年${+date.slice(5, 7)}月${+date.slice(
@@ -260,7 +286,10 @@ export default function Dashboard() {
     if (item === "search")
       return (
         <Dialog title="搜索市场与资讯" close={close}>
-          <SearchBox stories={[...news, ...outlooks]} open={show} />
+          <SearchBox
+            stories={[...news, ...outlooks, ...(pulse.data?.news ?? [])]}
+            open={show}
+          />
         </Dialog>
       );
     if (item === "settings")
@@ -315,6 +344,18 @@ export default function Dashboard() {
               : "当前展示带日期的快照。"}
             机构观点为公开资料摘编，实际发布日程以原机构为准。
           </p>
+          <p>
+            加密现货行情和热搜由{" "}
+            <a
+              href="https://www.coingecko.com/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              CoinGecko
+            </a>{" "}
+            提供，约每 2 分钟检查一次，涨跌为滚动 24 小时。跨资产对比使用 AlgoGP
+            日线，口径与现货快照不同。合约风险仅覆盖 OKX 样本。
+          </p>
           <a href="/chat">打开原版 NextChat ↗</a>
         </Dialog>
       );
@@ -335,6 +376,12 @@ export default function Dashboard() {
               )
               .join("，") || "日线数据暂不可用"}
           </p>
+          {market.data?.quotes.bitcoin && (
+            <button className="gl-result" onClick={() => go(6)}>
+              比特币 · 24h <Percent n={market.data.quotes.bitcoin.change} />{" "}
+              查看加密市场 <ChevronRight />
+            </button>
+          )}
           {headline && (
             <>
               <h3>关注要闻{offline ? "（快照）" : ""}</h3>
@@ -374,13 +421,24 @@ export default function Dashboard() {
             />
           }
         >
-          <PriceDetail
-            key={item.id}
-            data={prices[item.id]}
-            item={item}
-            failed={failed.includes(item.id)}
-            retry={retry}
-          />
+          {item.group === "加密市场" ? (
+            <CoinDetail
+              item={item}
+              spot={market.data?.quotes[item.id]}
+              error={
+                market.error || !!(market.data && !market.data.quotes[item.id])
+              }
+              retry={market.retry}
+            />
+          ) : (
+            <PriceDetail
+              key={item.id}
+              data={prices[item.id]}
+              item={item}
+              failed={failed.includes(item.id)}
+              retry={retry}
+            />
+          )}
         </Dialog>
       );
     const marked = saved.some((i) => i.url === item.url);
@@ -432,18 +490,18 @@ export default function Dashboard() {
             观澜
           </a>
           <nav>
-            {pages.map((title, i) => (
+            {[0, 1, 6, 2, 3, 4, 5].map((i) => (
               <a
                 href={"#" + paths[i]}
-                aria-label={title}
+                aria-label={pages[i]}
                 onClick={() => window.scrollTo(0, 0)}
                 aria-current={i === page ? "page" : undefined}
-                key={title}
+                key={paths[i]}
               >
                 {i === 5 && <Star size={16} />}
-                <span className="gl-long">{title}</span>
+                <span className="gl-long">{pages[i]}</span>
                 <span className="gl-short">
-                  {i === 1 ? "行情" : title.slice(2)}
+                  {i === 1 ? "行情" : i === 6 ? "加密" : pages[i].slice(2)}
                 </span>
               </a>
             ))}
@@ -496,7 +554,25 @@ export default function Dashboard() {
             </button>
           </div>
         </div>
-        {(overview || page === 1) && <Highlights {...common} />}
+        {(overview || page === 1) && (
+          <Highlights {...common}>
+            <BitcoinCard {...board} />
+          </Highlights>
+        )}
+        {(crypto || (watch && savedCoin)) &&
+          (market.error ||
+            cryptoMissing ||
+            (crypto &&
+              (pulse.error ||
+                (market.data &&
+                  (!market.data.global ||
+                    !market.data.mood ||
+                    !market.data.trending.length))))) && (
+            <div className="gl-warning">
+              部分加密数据未更新，请核对时间。
+              <button onClick={refreshCrypto}>重试</button>
+            </div>
+          )}
         {(overview || page === 1 || watch) && !loading && failed.length > 0 && (
           <div className="gl-warning">
             {failed.length} 个品种更新失败，已标注缓存或缺失。
@@ -504,7 +580,21 @@ export default function Dashboard() {
           </div>
         )}
         <div className={overview ? "gl-grid" : "gl-single"} key={page}>
-          {(overview || page === 1 || watch) && (
+          {crypto && (
+            <CryptoPage
+              board={board}
+              history={history}
+              pulse={pulse.data}
+              pulseError={pulse.error}
+              refreshing={pulse.refreshing || market.refreshing}
+              open={show}
+              retry={refreshCrypto}
+            />
+          )}
+          {watch && savedCoin && <CoinBoard {...board} watch />}
+          {(overview ||
+            page === 1 ||
+            (watch && (!savedCoin || savedMarket))) && (
             <MarketTable
               {...common}
               group={group}
@@ -575,8 +665,11 @@ export default function Dashboard() {
         </div>
         <footer>
           <button onClick={() => show("settings")}>
-            日线数据 · AlgoGP{" "}
-            {status ? " · 标普500 截至 " + quote(status).date : ""} · 数据说明
+            {crypto
+              ? "加密现货 · CoinGecko"
+              : "日线数据 · AlgoGP" +
+                (status ? " · 标普500 截至 " + quote(status).date : "")}{" "}
+            · 数据说明
             <ChevronRight size={13} />
           </button>
           <span>仅供个人研究，不构成投资建议</span>

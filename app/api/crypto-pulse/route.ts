@@ -7,6 +7,7 @@ export const revalidate = 60;
 const assets: Asset[] = ["BTC", "ETH"];
 
 export async function GET() {
+  if (process.env.BUILD_APP) return NextResponse.json({});
   const [etfs, perpetuals, liquidations, news] = await Promise.all([
     Promise.all(assets.map(readEtf)),
     Promise.all(assets.map(readPerpetual)),

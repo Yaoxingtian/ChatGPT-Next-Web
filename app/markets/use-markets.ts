@@ -109,7 +109,7 @@ export function useMarkets(crypto = false) {
       active = false;
       clearInterval(timer);
     };
-  }, [tick]);
+  }, [tick, crypto]);
   return { prices, failed, loading, retry: () => reload((n) => n + 1) };
 }
 
@@ -151,21 +151,25 @@ export function useBrief() {
 export function useFeed<T>(path: string, minutes: number, enabled = true) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
+    let active = true;
     async function refresh() {
+      setRefreshing(true);
       try {
-        const res = await fetch(path, { signal: controller.signal });
+        const res = await fetch(path, { signal: AbortSignal.timeout(15000) });
         if (!res.ok) throw Error("Feed unavailable");
         const value = await res.json();
-        if (!controller.signal.aborted) {
+        if (active) {
           setData(value);
           setError(false);
         }
       } catch {
-        if (!controller.signal.aborted) setError(true);
+        if (active) setError(true);
+      } finally {
+        if (active) setRefreshing(false);
       }
     }
     refresh();
@@ -173,9 +177,9 @@ export function useFeed<T>(path: string, minutes: number, enabled = true) {
       if (!document.hidden) refresh();
     }, minutes * 60000);
     return () => {
-      controller.abort();
+      active = false;
       clearInterval(timer);
     };
   }, [path, minutes, enabled, tick]);
-  return { data, error, retry: () => setTick((n) => n + 1) };
+  return { data, error, refreshing, retry: () => setTick((n) => n + 1) };
 }

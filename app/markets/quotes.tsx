@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -125,9 +125,15 @@ type FavoriteProps = {
   toggle: (item: Instrument) => void;
 };
 
-export function Highlights({ prices, open, failed }: QuoteProps) {
+export function Highlights({
+  prices,
+  open,
+  failed,
+  children,
+}: QuoteProps & { children: ReactNode }) {
   return (
     <section className="gl-highlights" aria-label="重点市场行情">
+      {children}
       {featured.map((item) => {
         const data = prices[item.id],
           missed = failed.includes(item.id);
@@ -172,14 +178,14 @@ export function Highlights({ prices, open, failed }: QuoteProps) {
   );
 }
 
-export function Favorite({
+export function Favorite<T extends { name: string }>({
   item,
   on,
   toggle,
 }: {
-  item: Instrument;
+  item: T;
   on: boolean;
-  toggle: FavoriteProps["toggle"];
+  toggle: (item: T) => void;
 }) {
   const label = (on ? "移出自选" : "加入自选") + " · " + item.name;
   return (

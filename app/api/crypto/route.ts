@@ -21,7 +21,7 @@ async function prices(): Promise<CryptoMarket["quotes"]> {
     if (
       !coins.some((c) => c.id === row?.id) ||
       !updated ||
-      !(number(row.current_price) ?? 0)
+      (number(row.current_price) ?? 0) <= 0
     )
       continue;
     const spark = row.sparkline_in_7d?.price;
@@ -47,7 +47,14 @@ async function overview(): Promise<CryptoMarket["global"]> {
     volume = number(data.total_volume.usd),
     dominance = number(data.market_cap_percentage.btc),
     updated = number(data.updated_at);
-  if (!cap || volume == null || !dominance || !updated) return;
+  if (
+    !cap ||
+    volume == null ||
+    !dominance ||
+    !updated ||
+    !Number.isFinite(new Date(updated * 1000).getTime())
+  )
+    return;
   return {
     cap,
     volume,
@@ -90,7 +97,7 @@ async function sentiment(): Promise<CryptoMarket["mood"]> {
   if (
     /^\d+$/.test(data[0].value) &&
     score <= 100 &&
-    Number.isFinite(updated) &&
+    Number.isFinite(new Date(updated).getTime()) &&
     updated > 0
   )
     return { score, updated };
