@@ -28,11 +28,24 @@ export type CalendarEvent = {
   actual?: string;
 };
 
+export const economies = {
+  US: ["美国", "联邦基金目标区间中值"],
+  CN: ["中国", "一年期贷款市场报价利率"],
+  XM: ["欧元区", "存款便利利率"],
+  JP: ["日本", "隔夜拆借目标利率"],
+  GB: ["英国", "银行利率"],
+};
+
+export type Observation = { date: string; value: number };
+export type Macro = Partial<Record<keyof typeof economies, Observation[]>>;
+
 export type Brief = {
   news: Story[];
   outlooks: Outlook[];
   events: CalendarEvent[];
   updatedAt: string | null;
+  rates?: Macro;
+  inflation?: Macro;
 };
 
 // Dated snapshot, not a rolling set of relative dates. Times are Beijing time.
