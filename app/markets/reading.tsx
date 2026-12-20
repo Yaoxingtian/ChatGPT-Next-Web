@@ -146,6 +146,7 @@ export function News({
         <button
           className="gl-icon"
           aria-label={paused ? "继续快讯" : "暂停快讯"}
+          disabled={!news.length}
           title={paused ? "继续滚动与更新" : "暂停滚动与更新"}
           onClick={pause}
         >
@@ -172,7 +173,7 @@ export function News({
             ? "已暂停滚动与更新"
             : offline
             ? "快讯更新不可用 · 显示最近快照"
-            : "快讯快照 · 正在更新"}
+            : "正在获取最新快讯…"}
         </div>
       )}
       <div className="gl-stream" ref={scroller}>
@@ -203,7 +204,7 @@ export function News({
             </button>
           );
         })}
-        {!list.length && (
+        {!!news.length && !list.length && (
           <div className="gl-empty">
             此分类下暂无重要快讯。
             <button

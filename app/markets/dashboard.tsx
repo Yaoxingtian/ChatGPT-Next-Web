@@ -184,7 +184,9 @@ export default function Dashboard() {
   const [frozen, freeze] = useState<Story[]>();
   const { brief, offline } = useBrief();
   const { outlooks, events, updatedAt } = brief;
-  const news = frozen ?? brief.news;
+  // Do not show the bundled headlines as today's news while the first
+  // request is still pending. Only use them on a confirmed outage.
+  const news = frozen ?? (updatedAt || offline ? brief.news : []);
   const { prices, failed, loading, retry } = useMarkets();
   const { favorites, saved } = prefs;
   const date = chinaDate(now);
@@ -335,7 +337,7 @@ export default function Dashboard() {
           </p>
           {headline && (
             <>
-              <h3>关注要闻</h3>
+              <h3>关注要闻{offline ? "（快照）" : ""}</h3>
               <button className="gl-result" onClick={() => show(headline)}>
                 {headline.title}
                 <ChevronRight />
